@@ -8,6 +8,7 @@ from harness import extract, personal, recall, upgrade
 
 POST = """---
 title: Queue recovery
+permalink: /lab/queue-recovery/
 tags: [reliability, recovery]
 lab_stage: experiment
 ---
@@ -56,8 +57,30 @@ class HarnessTests(unittest.TestCase):
         result = recall(index, "diff --git a/x b/x\n+restore(cursorOffset)")
         self.assertIn("Queue recovery", result)
         self.assertIn("Sequential only.", result)
+        self.assertIn("Lab URL: https://dlrudqls99.github.io/lab/queue-recovery/", result)
+        for value in ("", "//example.org/path", "https://example.org/path"):
+            post = extract("queue.md", POST.replace("/lab/queue-recovery/", value))
+            self.assertNotIn("Lab URL:", recall(dict(posts=[post], revision="123"), "recovery"))
         self.assertEqual(recall(index, "diff --git a/x b/x\n-cursor_offset\n+color"), "SKIP")
         self.assertEqual(recall(index, "https://github.com/repo append json"), "SKIP")
+
+    def test_ranked_suggestions(self):
+        posts = [extract(f"{n}.md", POST.replace("Queue recovery", f"Queue {n}"))
+                 for n in range(15)]
+        posts.append(extract("last.md", POST.replace("Queue recovery", "Best match")
+                             .replace("recovery]", "recovery, consumer]")))
+        index = dict(posts=posts, revision="123")
+        result = recall(index, "recovery consumer", suggest=True)
+        lines = result.splitlines()
+        self.assertTrue(lines[0].startswith("Multiple matches"))
+        self.assertEqual(len(lines[1:]), 12)
+        self.assertTrue(lines[1].startswith("Best match"))
+        self.assertNotIn("Sequential only.", result)
+        self.assertEqual(recall(index, "POST /orders", suggest=True), "SKIP")
+        self.assertEqual(recall(dict(posts=posts[:1], revision="123"), "POST /orders", suggest=True), "SKIP")
+        self.assertIn("Sequential only.", recall(dict(posts=posts[:1], revision="123"), "POST /orders",
+                                                suggest=True, risk="stalled consumer"))
+        self.assertEqual(recall(dict(posts=[]), "recovery", suggest=True), "SKIP")
 
     def test_repeated_upgrade_and_failed_refresh(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -46,7 +46,12 @@ def extract(path, markdown):
     signals.update(t.strip() for t in tags[1:-1].lower().split(",") if t.strip())
     examples = " ".join(re.findall(r"```[^\n]*\n(.*?)```", body, re.S))
     identifiers = {word for word in terms(examples) if "_" in word}
-    return dict(path=path, title=title, tags=tags, stage=fields.get("lab_stage", "unknown"),
+    permalink = fields.get("permalink", "").strip("\"'")
+    url = ""
+    if re.fullmatch(r"/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/?", permalink):
+        url = "https://dlrudqls99.github.io" + permalink
+    return dict(path=path, title=title, url=url, description=fields.get("description", "").strip('"'),
+                tags=tags, stage=fields.get("lab_stage", "unknown"),
                 signals=sorted(signals | identifiers), excerpts=excerpts)
 
 
@@ -74,10 +79,11 @@ def upgrade(cache=CACHE, source=SOURCE):
     print(f"{revision[:10]} · {len(posts)} published Lab posts")
 
 
-def recall(index, query):
+def recall(index, query, *, suggest=False, risk=""):
     if query.startswith("diff --git "):
         query = "\n".join(line[1:] for line in query.splitlines()
                           if line.startswith("+") and not line.startswith("+++"))
+    query += "\n" + risk
     words = terms(query)
     words.update(part for word in list(words) for part in word.split("_") if len(part) >= 4)
     words.update(re.findall(r"\b[a-z]+(?:-[a-z]+)+\b", query.lower()))
@@ -90,9 +96,16 @@ def recall(index, query):
             candidates.append((len(hits) + len(specific), post, sorted(hits)))
     if not candidates:
         return "SKIP"
-    _, post, hits = max(candidates, key=lambda c: c[0])
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    if suggest and len(candidates) > 1:
+        return "Multiple matches — select one if relevant:\n" + "\n".join(
+            f'{post["title"]} — {post.get("description", "")} · matched: {", ".join(hits[:8])}'
+            for _, post, hits in candidates[:12]
+        )
+    _, post, hits = candidates[0]
     return "\n".join([
         f'{post["title"]} · {post["stage"]} · {post["tags"]}',
+        *([f'Lab URL: {post["url"]}'] if post.get("url") else []),
         f'{post["path"]} @ {index["revision"][:10]} · matched: {", ".join(hits[:8])}',
         *[f"{k}: {v}" for k, v in post["excerpts"].items()],
     ])
@@ -129,6 +142,8 @@ def personal(cwd, projects=PROJECTS):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["upgrade", "review", "session-start"])
+    parser.add_argument("--suggest", action="store_true", help="List up to 12 relevant experiments when multiple posts match")
+    parser.add_argument("--risk", default="", help="Add a possible failure scenario to the search")
     args = parser.parse_args()
     if args.command == "upgrade":
         upgrade()
@@ -148,7 +163,8 @@ def main():
         parser.error("Run python3 harness.py upgrade first")
     if sys.stdin.isatty():
         parser.error("Pipe a diff or a short review question to stdin")
-    print(recall(json.loads(path.read_text(encoding="utf8")), sys.stdin.read()))
+    index = json.loads(path.read_text(encoding="utf8"))
+    print(recall(index, sys.stdin.read(), suggest=args.suggest, risk=args.risk))
 
 
 if __name__ == "__main__":
