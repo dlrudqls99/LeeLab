@@ -1,0 +1,10 @@
+{
+  "name": "kyungbin-lab",
+  "interface": { "displayName": "Kyungbin's Lab" },
+  "plugins": [{
+    "name": "personal-living-harness",
+    "source": { "source": "local", "path": "./" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }]
+}
