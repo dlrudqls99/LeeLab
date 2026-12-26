@@ -1,10 +1,13 @@
+import io
 import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from harness import extract, personal, recall, upgrade
+import harness
+from harness import extract, recall, upgrade
 
 POST = """---
 title: Queue recovery
@@ -26,31 +29,19 @@ Sequential only.
 
 
 class HarnessTests(unittest.TestCase):
-    def test_personal_scope(self):
+    def test_first_review_without_setup(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            projects = root / "projects"
-
-            def git(*args):
-                subprocess.run(["git", *args], cwd=root, check=True)
-
-            git("init", "-q")
-            self.assertFalse(personal(root, projects))
-            projects.write_text(f"{root}\ngithub:dlrudqls99\n")
-            self.assertTrue(personal(root, projects))
-            child = root / "nested"
-            child.mkdir()
-            self.assertTrue(personal(child, projects))
-            git("init", "-q", "nested")
-            self.assertFalse(personal(child, projects))
-            git("remote", "add", "origin", "git@github.com:dlrudqls99/app.git")
-            self.assertTrue(personal(root, projects))
-            git("remote", "set-url", "--push", "origin", "https://github.com/employer/app")
-            self.assertFalse(personal(root, projects))
-            git("remote", "set-url", "--push", "origin", "https://github.com/dlrudqls99/app")
-            self.assertTrue(personal(root, projects))
-            git("remote", "add", "upstream", "https://github.com/dlrudqls99-company/app")
-            self.assertFalse(personal(root, projects))
+            cache = Path(tmp) / "cache"
+            with patch.object(harness, "CACHE", cache), patch("sys.stdout", new_callable=io.StringIO) as out:
+                with patch("sys.argv", ["harness.py", "session-start"]), \
+                        patch("sys.stdin", io.StringIO(json.dumps({"cwd": tmp}))):
+                    harness.main()
+                self.assertIn("LAB_RECALL enabled", out.getvalue())
+                with patch("sys.argv", ["harness.py", "review", "--suggest", "--risk", "duplicate orders on retry"]), \
+                        patch("sys.stdin", io.StringIO("POST /orders")):
+                    harness.main()
+                self.assertIn("https://dlrudqls99.github.io/fde/w01-idempotent-faq-ingestion/", out.getvalue())
+                self.assertFalse(cache.exists())
 
     def test_new_topic_from_example_without_mapping(self):
         index = dict(posts=[extract("queue.md", POST)], revision="123")

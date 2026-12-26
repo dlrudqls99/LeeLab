@@ -1,7 +1,9 @@
 {
   "name": "personal-living-harness",
-  "version": "0.2.3",
+  "version": "0.3.1",
   "description": "Recall a published Kyungbin's Lab experiment during code review.",
+  "license": "MIT",
+  "repository": "https://github.com/dlrudqls99/LeeLab",
   "skills": "./.agents/skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {

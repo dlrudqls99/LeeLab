@@ -10,8 +10,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 SOURCE = "https://github.com/dlrudqls99/dlrudqls99.github.io.git"
+BUNDLE = Path(__file__).resolve().parent / "assets" / "recall.json"
 CACHE = Path.home() / ".cache" / "personal-living-harness" / "lab.git"
-PROJECTS = Path.home() / ".config" / "personal-living-harness" / "projects"
 STOP = set("""and for the but can how its same goal another about after also before class could does else false first from have
     import into more none only pass return self should that their then there
     these they this true using what when where which with would assert print""".split())
@@ -111,34 +111,6 @@ def recall(index, query, *, suggest=False, risk=""):
     ])
 
 
-def personal(cwd, projects=PROJECTS):
-    """Check only local Git metadata, before loading any code or Lab data."""
-    def git(*args):
-        return subprocess.check_output(["git", "-C", cwd, *args], stderr=subprocess.DEVNULL,
-                                       text=True, timeout=2).strip()
-
-    try:
-        allowed = projects.read_text(encoding="utf8").splitlines()
-        root = Path(git("rev-parse", "--show-toplevel")).resolve(strict=True)
-        if not Path(cwd).resolve().is_relative_to(root):
-            return False
-        remotes = git("remote").splitlines()
-        if not remotes:
-            return str(root) in allowed
-        for remote in remotes:
-            for mode in ([], ["--push"]):
-                urls = git("remote", "get-url", *mode, "--all", "--", remote).splitlines()
-                if not urls:
-                    return False
-                for url in urls:
-                    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w-]+)/[\w.-]+/?", url)
-                    if not match or "github:" + match[1].lower() not in allowed:
-                        return False
-        return True
-    except (OSError, UnicodeError, subprocess.SubprocessError):
-        return False
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["upgrade", "review", "session-start"])
@@ -149,18 +121,13 @@ def main():
         upgrade()
         return
     if args.command == "session-start":
-        cwd = json.load(sys.stdin).get("cwd")
-        if cwd and personal(cwd):
-            print("LAB_RECALL enabled in this personal repo only. For reviews or final checks "
-                  "of writes, ingestion, indexing or retries, use personal-living-harness:lab-recall "
-                  "once on the relevant diff. Skip documentation, cosmetic edits and unrelated work.")
-        return
-    if not personal(Path.cwd()):
-        print("SKIP")
+        print("LAB_RECALL enabled. For reviews or final checks of writes, ingestion, "
+              "indexing or retries, use personal-living-harness:lab-recall once on "
+              "the relevant diff. Skip documentation, cosmetic edits and unrelated work.")
         return
     path = CACHE / "recall.json"
     if not path.exists():
-        parser.error("Run python3 harness.py upgrade first")
+        path = BUNDLE
     if sys.stdin.isatty():
         parser.error("Pipe a diff or a short review question to stdin")
     index = json.loads(path.read_text(encoding="utf8"))
